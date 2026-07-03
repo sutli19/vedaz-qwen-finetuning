@@ -1,0 +1,81 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Virtual environments
+venv/
+env/
+.venv/
+
+# VSCode
+.vscode/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Training outputs
+outputs/
+checkpoints/
+
+# Models
+models/
+*.safetensors
+*.bin
+*.pt
+*.pth
+
+# HuggingFace cache
+.cache/
+.huggingface/
+hf_home/
+
+# Dataset artifacts
+data/processed/train.jsonl
+data/processed/val.jsonl
+data/processed/report.json
+data/processed/report.txt
+
+# Docker
+*.tar
+
+# Environment files
+.env
+.env.*
+
+# TensorBoard
+runs/
+tensorboard/
+
+# Temporary
+tmp/
+temp/
+
+# Pytest
+.pytest_cache/
+
+# MyPy
+.mypy_cache/
+
+# Coverage
+.coverage
+htmlcov/
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+
+# IDE
+.idea/
+
+# Local configs
+*.local

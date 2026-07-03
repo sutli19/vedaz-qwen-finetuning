@@ -1,0 +1,89 @@
+# config.yaml
+# ============
+# Hyperparameters for QLoRA SFT of Qwen2.5 / Qwen3 on the Vedaz dataset.
+#
+# IMPORTANT CONTEXT THAT SHAPED THESE NUMBERS:
+# The cleaned, deduplicated dataset has only 50 unique conversations
+# (46 train / 4 val after an ~90/10 stratified split). This is a *tiny*
+# dataset for SFT. Every choice below is deliberately conservative to
+# avoid catastrophic overfitting / catastrophic forgetting of the base
+# model's general ability, while still being large enough (LoRA rank,
+# alpha) to actually absorb Vedaz's tone and the safety-redirect
+# behaviors. See the "why" comments inline and the accompanying
+# explanation in the chat response.
+#
+# STRONG RECOMMENDATION: treat this config as tuned for a *pilot* run on
+# 50 examples. Before shipping to production, grow the dataset to at
+# least 500-1000+ conversations (especially more self-harm/medical/legal/
+# superstition/financial-guarantee examples -- currently 1-4 each) and
+# revisit lora_r, learning_rate, and num_train_epochs upward once you have
+# enough data that overfitting is less of a risk than underfitting.
+
+shared:
+  lora_alpha: 32          # 2x lora_r is the standard QLoRA heuristic (keeps
+                            # effective adaptation strength stable across
+                            # different r values you might sweep)
+  lora_dropout: 0.05        # light regularization; dataset is tiny so some
+                            # dropout helps prevent the adapter memorizing
+                            # exact phrasing instead of the underlying behavior
+  lr_scheduler_type: cosine
+  warmup_ratio: 0.06        # ~3-6% warmup is standard for short LoRA runs;
+                            # with so few optimizer steps total, warmup_ratio
+                            # (not warmup_steps) auto-scales sensibly
+  max_grad_norm: 0.3
+  eval_steps: 10
+  save_steps: 20
+  report_to: none           # set to "wandb" / "tensorboard" if desired
+
+models:
+  qwen2.5-3b:
+    model_id: Qwen/Qwen2.5-3B-Instruct
+    lora_r: 16               # smaller base model + tiny dataset -> modest rank
+    max_seq_length: 2048      # measured: max conversation ~960 rough-estimated
+                              # tokens (3082 chars); 2048 gives headroom for
+                              # Devanagari's higher token/char ratio + template
+                              # overhead. VERIFY with the real tokenizer before
+                              # a full run (see prepare_dataset.py report).
+    per_device_train_batch_size: 4
+    gradient_accumulation_steps: 4     # effective batch size = 16
+    num_train_epochs: 5       # small dataset -> more passes needed to learn
+                              # the behavior pattern; watch eval_loss/generation
+                              # quality for overfitting past epoch ~4
+    learning_rate: 2.0e-4     # standard QLoRA LR for smaller models
+    output_dir: outputs/qwen2.5-3b
+
+  qwen2.5-7b:
+    model_id: Qwen/Qwen2.5-7B-Instruct
+    lora_r: 16
+    max_seq_length: 2048
+    per_device_train_batch_size: 2
+    gradient_accumulation_steps: 8     # effective batch size = 16
+    num_train_epochs: 4
+    learning_rate: 1.0e-4     # lower LR than the 3B: larger base model,
+                              # keep updates gentler to avoid destabilizing
+                              # pretrained knowledge with so little data
+    output_dir: outputs/qwen2.5-7b
+
+  qwen3-4b:
+    model_id: Qwen/Qwen3-4B
+    lora_r: 16
+    max_seq_length: 2048
+    per_device_train_batch_size: 4
+    gradient_accumulation_steps: 4     # effective batch size = 16
+    num_train_epochs: 5
+    learning_rate: 2.0e-4
+    output_dir: outputs/qwen3-4b
+    # NOTE: Qwen3 is trained with an explicit thinking/non-thinking mode
+    # switch. This dataset has no <think> reasoning traces, so train.py
+    # forces enable_thinking=False when rendering the chat template. Do
+    # not mix in thinking-mode examples without re-checking this setting.
+
+  qwen3-8b:
+    model_id: Qwen/Qwen3-8B
+    lora_r: 16
+    max_seq_length: 2048
+    per_device_train_batch_size: 2
+    gradient_accumulation_steps: 8     # effective batch size = 16
+    num_train_epochs: 4
+    learning_rate: 1.0e-4
+    output_dir: outputs/qwen3-8b

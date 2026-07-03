@@ -1,0 +1,32 @@
+# requirements.txt
+# ================
+# Pinned to a version band I'm confident is API-compatible with the code
+# in train.py / prepare_dataset.py / inference.py (SFTConfig/SFTTrainer,
+# LoraConfig, BitsAndBytesConfig call signatures as used here).
+#
+# NOTE ON VERSIONS: as of this pipeline's writing, transformers has moved
+# past major version 5.0 and TRL past 1.0 on PyPI. Those are large major
+# bumps beyond what I can fully verify parameter-for-parameter, so this
+# file pins to the last band I'm certain matches the API used in this
+# code. If you install newer majors (transformers>=5, trl>=1.0), the
+# core concepts (SFTTrainer, LoraConfig, BitsAndBytesConfig) still apply,
+# but double-check param names such as `max_seq_length` vs `max_length`
+# in SFTConfig against `python -c "from trl import SFTConfig; help(SFTConfig)"`
+# before a long training run.
+
+torch>=2.3.0
+transformers>=4.46.0,<5.0.0
+trl>=0.12.0,<1.0.0
+peft>=0.13.0,<0.20.0
+accelerate>=0.34.0
+bitsandbytes>=0.43.0
+datasets>=2.20.0
+pyyaml>=6.0
+sentencepiece>=0.2.0
+protobuf>=4.25.0
+
+# Optional but strongly recommended on Ampere+/Hopper GPUs (A100, L40S,
+# RTX 4090, H100) for faster attention + lower memory. Requires a matching
+# CUDA toolkit; install separately if the wheel build fails:
+#   pip install flash-attn --no-build-isolation
+# flash-attn>=2.6.0

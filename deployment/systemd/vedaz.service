@@ -1,0 +1,118 @@
+# deployment/systemd/vedaz.service
+#
+# systemd unit that runs the Vedaz vLLM OpenAI-compatible server as a
+# managed service: starts on boot, restarts on crash, logs to journald.
+#
+# ----------------------------------------------------------------------
+# IF SYSTEMD WON'T LOAD THIS FILE, check these first (the most common
+# causes of "Failed to load" / "not found" / "invalid" errors):
+#
+#   1. Filename/extension: this file must be named exactly
+#      "vedaz.service" (NOT "vedaz.system" or anything else) and must
+#      live at /etc/systemd/system/vedaz.service.
+#
+#   2. The "vedaz" user/group referenced by User=/Group= below must
+#      exist BEFORE you start the service, or systemd will refuse to
+#      run it:
+#          sudo useradd --system --no-create-home --shell /usr/sbin/nologin vedaz
+#
+#   3. ExecStart= points at /opt/vedaz/start_vllm.sh. That file must
+#      already exist on disk AND be executable, or systemd will fail
+#      with "... is not executable: No such file or directory":
+#          sudo mkdir -p /opt/vedaz
+#          sudo cp deployment/vllm/start_vllm.sh /opt/vedaz/start_vllm.sh
+#          sudo chmod +x /opt/vedaz/start_vllm.sh
+#
+#   4. After editing/copying this unit, you must run:
+#          sudo systemctl daemon-reload
+#      before `systemctl start vedaz` will pick up any changes.
+#
+#   5. Validate the unit file directly for syntax errors:
+#          sudo systemd-analyze verify /etc/systemd/system/vedaz.service
+# ----------------------------------------------------------------------
+#
+# FULL INSTALL SEQUENCE
+#   sudo useradd --system --no-create-home --shell /usr/sbin/nologin vedaz
+#   sudo mkdir -p /opt/vedaz /etc/vedaz /var/log/vedaz
+#   sudo cp deployment/vllm/start_vllm.sh /opt/vedaz/start_vllm.sh
+#   sudo chmod +x /opt/vedaz/start_vllm.sh
+#   sudo chown -R vedaz:vedaz /opt/vedaz /var/log/vedaz
+#
+#   sudo tee /etc/vedaz/vllm.env <<'EOF'
+#   MODEL_PATH=/opt/vedaz/models/qwen2.5-7b-merged
+#   SERVED_MODEL_NAME=vedaz-astrologer
+#   HOST=0.0.0.0
+#   PORT=8000
+#   TP_SIZE=1
+#   GPU_MEMORY_UTILIZATION=0.90
+#   MAX_MODEL_LEN=4096
+#   DTYPE=bfloat16
+#   MAX_NUM_SEQS=256
+#   # VLLM_API_KEY=change-me
+#   # CUDA_VISIBLE_DEVICES=0
+#   EOF
+#   sudo chmod 600 /etc/vedaz/vllm.env
+#   sudo chown vedaz:vedaz /etc/vedaz/vllm.env
+#
+#   sudo cp deployment/systemd/vedaz.service /etc/systemd/system/vedaz.service
+#   sudo systemctl daemon-reload
+#   sudo systemd-analyze verify /etc/systemd/system/vedaz.service   # sanity check
+#   sudo systemctl enable --now vedaz.service
+#   sudo systemctl status vedaz.service
+#   sudo journalctl -u vedaz.service -f      # live logs
+#
+# NOTE ON THE PYTHON ENVIRONMENT: this unit assumes vLLM is installed in
+# a venv at /opt/vedaz/venv (Environment=PATH= below adds it). If you
+# installed vLLM system-wide, or use conda, or run everything inside the
+# Docker image from deployment/vllm/Dockerfile instead, drop or adjust
+# that PATH= line accordingly -- it is the #1 reason `vllm: command not
+# found` shows up in `journalctl -u vedaz.service` even when the unit
+# itself loads fine.
+
+[Unit]
+Description=Vedaz vLLM OpenAI-compatible inference server
+Documentation=https://docs.vllm.ai
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=vedaz
+Group=vedaz
+WorkingDirectory=/opt/vedaz
+
+# Model path / port / TP size / API key etc. live here, not in this
+# world-readable unit file. Keep this file at mode 600 (see install
+# steps above) since it may contain VLLM_API_KEY.
+EnvironmentFile=/etc/vedaz/vllm.env
+Environment=VEDAZ_ENV_FILE=/etc/vedaz/vllm.env
+Environment=PATH=/opt/vedaz/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+ExecStart=/opt/vedaz/start_vllm.sh
+
+# --- Restart policy -------------------------------------------------------
+# Restart on crash/non-zero exit, not on a clean `systemctl stop`. Backed
+# off so a persistently broken config doesn't spin GPU/CUDA init in a
+# tight loop.
+Restart=on-failure
+RestartSec=10s
+
+# Model load (weights + CUDA graph capture) can take a while; give it
+# room before systemd treats a start/stop as hung and escalates.
+TimeoutStartSec=300s
+TimeoutStopSec=60s
+KillSignal=SIGTERM
+
+# --- Logging ----------------------------------------------------------
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=vedaz-vllm
+
+# --- Resource limits --------------------------------------------------
+LimitNOFILE=65536
+OOMScoreAdjust=-500
+
+[Install]
+WantedBy=multi-user.target
